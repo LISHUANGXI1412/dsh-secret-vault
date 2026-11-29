@@ -262,8 +262,28 @@ window.__ModuleLoader__.load({
     }
 
     function makeApi(ctx) {
-      function call(method, args) {
-        return ctx.connection.rpc.call('/api', 'secretVault/' + method, { args: args || {} }).then(
+      // Wire field per method. The Host methods are plain JS with no Typert
+      // compiler metadata, so the Gateway's SRC fallback uses each method's
+      // parameter name as the `args` field. Keep this map identical to
+      // lib/wire.js (tested there); building args in one place means every
+      // method below sends the right shape, and no method can drift alone.
+      const WIRE = {
+        status: null,
+        init: 'password',
+        unlock: 'password',
+        lock: null,
+        list: null,
+        save: 'entry',
+        remove: 'id',
+        reveal: 'id',
+        exec: 'request',
+        import: 'text',
+      }
+
+      function call(method, value) {
+        const field = WIRE[method]
+        const args = field && value !== undefined ? { [field]: value } : {}
+        return ctx.connection.rpc.call('/api', 'secretVault/' + method, { args: args }).then(
           function (response) {
             if (response && response.ok) return response.value
             const message = response && response.error ? response.error.message : 'secret vault remote call failed'
@@ -284,31 +304,31 @@ window.__ModuleLoader__.load({
       }
       return {
         status: function () {
-          return call('status', {})
+          return call('status')
         },
         init: function (password) {
-          return call('init', { password: password })
+          return call('init', password)
         },
         unlock: function (password) {
-          return call('unlock', { password: password })
+          return call('unlock', password)
         },
         lock: function () {
-          return call('lock', {})
+          return call('lock')
         },
         list: function () {
-          return call('list', {})
+          return call('list')
         },
         save: function (entry) {
-          return call('save', { entry: entry })
+          return call('save', entry)
         },
         remove: function (id) {
-          return call('remove', { id: id })
+          return call('remove', id)
         },
         reveal: function (id) {
-          return call('reveal', { id: id })
+          return call('reveal', id)
         },
         import: function (text) {
-          return call('import', { text: text })
+          return call('import', text)
         },
       }
     }

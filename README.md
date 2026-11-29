@@ -165,7 +165,9 @@ npm test          # node --test: crypto, atomic writes, redaction, audit, frontm
 npm pack --dry-run
 ```
 
-The pure modules (`lib/crypto.js`, `lib/atomic.js`, `lib/redact.js`, `lib/frontmatter.js`, `lib/vault.js`) have no runtime dependencies outside Node built-ins. The panel and the Typert RPC layer are not exercised by the unit tests; they need a running DSH process to verify.
+The pure modules (`lib/crypto.js`, `lib/atomic.js`, `lib/redact.js`, `lib/frontmatter.js`, `lib/vault.js`, `lib/wire.js`) have no runtime dependencies outside Node built-ins. The panel and the Typert RPC layer are not exercised by the unit tests; they need a running DSH process to verify.
+
+**Remote wire contract:** this package is plain JavaScript with no Typert compiler artifact, so the Gateway resolves these endpoints through its supported SRC fallback, which uses each method's **parameter name as the `args` wire field**. `lib/wire.js` records that mapping, `test/wire.test.mjs` checks the host method signatures and the panel's map against it, and the panel builds every call from that one map. Renaming a parameter in `lib/remote.mjs` without updating `lib/wire.js` breaks the panel with `args fields do not match the descriptor: unexpected …`.
 
 ## License
 

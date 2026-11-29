@@ -165,7 +165,9 @@ npm test          # node --test：加解密、原子写、脱敏、审计、fron
 npm pack --dry-run
 ```
 
-纯逻辑模块（`lib/crypto.js`、`lib/atomic.js`、`lib/redact.js`、`lib/frontmatter.js`、`lib/vault.js`）除 Node 内置模块外没有运行时依赖。面板和 Typert RPC 层不在单元测试覆盖范围内，需要在运行中的 DSH 里验证。
+纯逻辑模块（`lib/crypto.js`、`lib/atomic.js`、`lib/redact.js`、`lib/frontmatter.js`、`lib/vault.js`、`lib/wire.js`）除 Node 内置模块外没有运行时依赖。面板和 Typert RPC 层不在单元测试覆盖范围内，需要在运行中的 DSH 里验证。
+
+**Remote 调用契约**：本包是纯 JavaScript、没有 Typert 编译产物，所以网关走受支持的 SRC（源码）回退——它把方法**形参名当作 `args` 的 wire 字段名**。`lib/wire.js` 记录这份映射，`test/wire.test.mjs` 校验宿主方法签名与面板映射是否一致，面板所有调用都由这一处生成。只改 `lib/remote.mjs` 的形参名而不同步 `lib/wire.js`，会让面板重新出现 `args fields do not match the descriptor: unexpected …`。
 
 ## License
 
