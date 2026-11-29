@@ -1,0 +1,67 @@
+{
+  "name": "dsh-secret-vault",
+  "version": "0.1.0",
+  "description": "Encrypted credential vault for DeepSeek Harness: AES-256-GCM at rest, metadata-only listing, and environment injection so commands can use a secret without printing it.",
+  "type": "module",
+  "main": "index.js",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LISHUANGXI1412/dsh-secret-vault"
+  },
+  "homepage": "https://github.com/LISHUANGXI1412/dsh-secret-vault#readme",
+  "bugs": {
+    "url": "https://github.com/LISHUANGXI1412/dsh-secret-vault/issues"
+  },
+  "author": "LISHUANGXI1412",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "vault",
+    "credentials",
+    "secrets",
+    "security",
+    "aes-256-gcm",
+    "scrypt"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "index.js",
+    "lib/",
+    "client/",
+    "locale/*.json",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client/panel.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-typert-protocol": "0.2.1-rc.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-connection"
+      ]
+    }
+  }
+}

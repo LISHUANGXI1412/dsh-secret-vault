@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    # DSH Desktop runs on Windows, so the panel and child-process env injection
+    # are validated there.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Upgrade npm for trusted publishing
+        shell: cmd
+        run: npm.cmd install -g "npm@^11"
+
+      - name: Validate package
+        shell: cmd
+        run: |
+          node --check index.js
+          node --check lib/atomic.js
+          node --check lib/crypto.js
+          node --check lib/frontmatter.js
+          node --check lib/redact.js
+          node --check lib/remote.mjs
+          node --check lib/tools.js
+          node --check lib/vault.js
+          node --check client/panel.js
+          node --test
+          npm.cmd pack --dry-run
+
+      - name: Publish to npm
+        shell: cmd
+        run: npm.cmd publish --access public --provenance

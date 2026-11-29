@@ -1,0 +1,152 @@
+# dsh-secret-vault
+
+Encrypted, local-only credential storage for [DeepSeek Harness](https://github.com/deepseek-ai), with a **Vault** tab in the Web UI and agent tools that can *use* a secret without printing it.
+
+Most "API key" workflows end with the key pasted into a shell command, echoed by mistake, or sitting in a conversation transcript forever. This plugin separates the two operations:
+
+- **Use** a credential — `vault_exec` injects it into a child process environment and returns output with every known password masked as `***`.
+- **See** a credential — `vault_reveal` returns plaintext, and writes an audit line every time.
+
+The agent can unlock neither: there is no unlock tool. Only the human can unlock the vault in the panel with the master password.
+
+## Install
+
+```
+dsh plugin add dsh-secret-vault
+```
+
+Restart DSH once after the first install. The panel (client half) reloads with a page refresh, but the RPC service and tools behind it (host half) are registered on process start.
+
+Installing from a local checkout: the Host resolves `@deepseek-ai/dsh-typert-protocol` from the package's real path, so run an install inside the package directory once before adding it as a bundle.
+
+```bash
+cd dsh-secret-vault
+npm install --no-save
+```
+
+## The panel
+
+Open a conversation and select **Vault** next to *Chat / Trace / Stats*.
+
+1. **Create a vault** with a master password of at least 8 characters. There is no recovery: the password is not stored anywhere.
+2. **Unlock** after a restart or after idle auto-lock.
+3. **Add / edit / delete** credentials. Fields: site, username, password, optional environment-variable name (used by `vault_exec`), tags, and a non-secret note.
+4. **Reveal** shows the plaintext for 15 seconds, then hides it again. The button is labelled as audited because it is.
+5. **Import** accepts one frontmatter block:
+
+   ```
+   ---
+   site: https://api.example.com
+   username: alice
+   password: ...
+   envVar: EXAMPLE_API_KEY
+   tags: [work, api]
+   ---
+   ```
+
+## Agent tools
+
+| Tool | Returns | Notes |
+|---|---|---|
+| `vault_status` | exists / unlocked / entry count / auto-lock | never a secret |
+| `vault_list` | `id`, `site`, `username`, `tags`, `updatedAt` | metadata only; no password, no notes |
+| `vault_exec` | exit code, redacted stdout/stderr | secret injected as an env var, audited |
+| `vault_reveal` | full entry including plaintext | audited; use only when the user asks to see it |
+| `vault_save` | saved metadata | create or update; empty password on update keeps the old one |
+| `vault_remove` | `{ removed: true }` | audited |
+| `vault_import` | imported metadata | one validated frontmatter block |
+
+Typical call:
+
+```json
+{
+  "id": "cred_ab12cd34ef56ab78",
+  "command": "curl -sS -H \"Authorization: Bearer $EXAMPLE_API_KEY\" https://api.example.com/v1/me"
+}
+```
+
+The command references `$EXAMPLE_API_KEY`; the actual value never appears in the tool call.
+
+## Storage and cryptography
+
+Default directory: `~/.dsh/secret-vault/`
+
+- `vault.json` — the encrypted vault
+- `vault-audit.jsonl` — append-only audit log
+
+`vault.json` is versioned JSON:
+
+```json
+{
+  "version": 1,
+  "kdf":    { "algo": "scrypt", "N": 16384, "r": 8, "p": 1, "keyLength": 32, "salt": "…" },
+  "cipher": { "algo": "aes-256-gcm", "iv": "…", "tag": "…", "ciphertext": "…" },
+  "createdAt": "…", "updatedAt": "…"
+}
+```
+
+- **Key derivation**: scrypt with a per-vault random 16-byte salt. `N`, `r`, `p` are stored in the file and validated on load; `N` below 16384 is rejected rather than trusted.
+- **Encryption**: AES-256-GCM with a fresh 12-byte IV on every save and a 16-byte authentication tag. The header version is bound as AAD, so a payload cannot be replayed under a rewritten header.
+- **Atomic writes**: a sibling temp file is written, fsynced, then renamed over `vault.json`. A crash leaves either the old complete file or the new complete file.
+- **No key persistence**: the derived key lives in the Host process memory and is overwritten with zeroes on lock. The master password is never written to disk.
+- **Locked means locked**: every read and write checks the session first. An idle vault auto-locks after 15 minutes by default.
+
+Wrong password, corrupted ciphertext and a tampered tag all produce the same error — GCM cannot distinguish them, and the plugin does not pretend to.
+
+## Audit log
+
+One JSON object per line:
+
+```json
+{"at":"2026-01-01T00:00:00.000Z","action":"exec","credentialId":"cred_…","site":"https://api.example.com","username":"alice","envVar":"EXAMPLE_API_KEY","command":"curl …","exitCode":0,"redacted":2,"ok":true}
+{"at":"2026-01-01T00:00:05.000Z","action":"reveal","credentialId":"cred_…","site":"https://api.example.com","username":"alice"}
+```
+
+`reveal` is fail-closed: if its audit line cannot be written, the plaintext is not returned. `exec` reports `auditError` if it already ran but the audit append failed, instead of hiding the problem.
+
+## What this does and does not protect
+
+It protects against: a stolen `vault.json`, a plaintext credential accidentally committed to a repository, a password lingering in a conversation transcript, and casual inspection of the vault directory.
+
+It does **not** protect against:
+
+- a compromised or malicious command run through `vault_exec` — that process receives the secret and can do anything with it;
+- other processes running as the same user while the vault is unlocked (they can read the file, but not decrypt it without the password; they can read process memory in principle);
+- a JavaScript heap dump or debugger attached to the DSH Host while unlocked;
+- a local attacker editing `vault-audit.jsonl` (it is append-only by convention, not cryptographically chained);
+- forgetting the master password — there is no recovery path.
+
+Redaction is substring-based across stdout and stderr, for every password in the vault. It catches accidental echoes and log leaks; it cannot know that a command deliberately encoded or transformed a secret.
+
+## Config
+
+The bundle patch row `secret-vault` accepts:
+
+| Field | Default | Range | Meaning |
+|---|---|---|---|
+| `lockAfterMinutes` | `15` | 0–1440 | idle minutes before auto-lock; `0` disables |
+| `execTimeoutMs` | `120000` | 1000–600000 | hard timeout for one `vault_exec` |
+| `storeDir` | `~/.dsh/secret-vault` | path | vault directory override |
+
+```yaml
+- insert:
+    - id: secret-vault
+      name: dsh-secret-vault
+      config:
+        lockAfterMinutes: 30
+        execTimeoutMs: 60000
+```
+
+## Development
+
+```bash
+npm install --no-save
+npm test          # node --test: crypto, atomic writes, redaction, audit, frontmatter, vault lifecycle
+npm pack --dry-run
+```
+
+The pure modules (`lib/crypto.js`, `lib/atomic.js`, `lib/redact.js`, `lib/frontmatter.js`, `lib/vault.js`) have no runtime dependencies outside Node built-ins. The panel and the Typert RPC layer are not exercised by the unit tests; they need a running DSH process to verify.
+
+## License
+
+MIT © 2026 LISHUANGXI1412

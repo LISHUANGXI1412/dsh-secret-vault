@@ -1,0 +1,14 @@
+# dsh-secret-vault: a local-only encrypted credential vault.
+#
+# The Host row owns ~/.dsh/secret-vault/ (vault.json + vault-audit.jsonl), the
+# `secretVault` RPC namespace and the vault_* agent tools. The panel is mounted
+# by package.json `dsh.client`. Config:
+#   lockAfterMinutes  auto-lock after this many idle minutes; 0 disables (0..1440, default 15)
+#   execTimeoutMs     hard timeout for one vault_exec child process (1000..600000, default 120000)
+#   storeDir          override the vault directory (default ~/.dsh/secret-vault)
+- insert:
+    - id: secret-vault
+      name: dsh-secret-vault
+      config:
+        lockAfterMinutes: 15
+        execTimeoutMs: 120000

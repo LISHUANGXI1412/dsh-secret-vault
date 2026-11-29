@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Secret vault",
+    "description": "Encrypted local credential vault with metadata-only listing and secret-injecting command execution."
+  }
+}
