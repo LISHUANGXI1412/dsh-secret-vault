@@ -30,9 +30,9 @@ npm install --no-save
 
 1. **创建库**：主密码至少 8 个字符。没有找回机制——密码不保存在任何地方。
 2. **解锁**：重启后或空闲自动锁定后需要重新解锁。
-3. **新增 / 编辑 / 删除**：字段为站点、用户名、密码、可选的环境变量名（供 `vault_exec` 使用）、标签和非机密备注。
+3. **新增 / 编辑 / 删除**：字段为站点、用户名、密码、可选的环境变量名（供 `vault_exec` 使用）、标签、非机密备注，以及四段**使用说明**（见下）。每条凭据都能就地展开查看使用说明并直接编辑；没填说明的条目会带醒目的警示标记。
 4. **查看**：明文显示 15 秒后自动隐藏。按钮上标注「已审计」，因为确实会写审计。
-5. **导入** 一个 frontmatter 块：
+5. **导入** 一个 frontmatter 块，可以带嵌套的 `usage:` 块：
 
    ```
    ---
@@ -41,20 +41,40 @@ npm install --no-save
    password: ...
    envVar: EXAMPLE_API_KEY
    tags: [work, api]
+   usage:
+     what: 计费助手用的 API key
+     where: https://api.example.com/v1，环境变量 EXAMPLE_API_KEY
+     how: 用 vault_exec 引 $EXAMPLE_API_KEY
+     rotate: 每 90 天轮换一次
    ---
    ```
+
+## 使用说明（usage）
+
+凭据只有在你还记得它是干什么用的时候才有价值。因此每条凭据都带一个可选的 `usage` 对象，含四段自由文本：
+
+| 字段 | 回答的问题 |
+|---|---|
+| `what` | 这串密钥是干什么的？ |
+| `where` | 用在哪个服务 / 接口 / 主机 / 环境变量？ |
+| `how` | 怎么用？一条命令、一次 `vault_exec` 调用、或 curl 示例。 |
+| `rotate` | 什么时候该轮换 / 何时到期？ |
+
+使用说明是**非机密元数据**：明文存放在加密载荷里，并会由 `vault_list` 返回——正因为如此，Agent 才能挑对凭据。任何字段都不要写密码；插件本身也不会把密码复制进 usage。
+
+四段全部可选，任意一段填了就算「有使用说明」。旧版本写下的条目没有 `usage` 字段，读出来就是四个空字符串——不需要迁移，也不会报错。`vault_status` 会报告 `usageCount` 和 `missingUsageCount`（缺说明的条目数），面板顶部也会显示还有多少条缺说明。
 
 ## Agent 工具
 
 | 工具 | 返回 | 说明 |
 |---|---|---|
-| `vault_status` | 是否存在 / 是否解锁 / 条目数 / 自动锁定 | 永远不含密码 |
-| `vault_list` | `id`、`site`、`username`、`tags`、`updatedAt` | 只给元数据；不含密码、备注 |
+| `vault_status` | 是否存在 / 是否解锁 / 条目数 / 使用说明统计 / 自动锁定 | 永远不含密码 |
+| `vault_list` | `id`、`site`、`username`、`tags`、`usage`、`updatedAt` | 只给元数据；不含密码、备注原文 |
 | `vault_exec` | 退出码、脱敏后的 stdout/stderr | 密码注入环境变量，写审计 |
 | `vault_reveal` | 完整条目（含明文） | 写审计；仅在用户明确要求看密码时使用 |
-| `vault_save` | 保存后的元数据 | 新增或更新；更新时密码留空表示保持原值 |
+| `vault_save` | 保存后的元数据 | 新增或更新；更新时密码留空表示保持原值；支持 `usage` |
 | `vault_remove` | `{ removed: true }` | 写审计 |
-| `vault_import` | 导入后的元数据 | 一个校验通过的 frontmatter 块 |
+| `vault_import` | 导入后的元数据 | 一个校验通过的 frontmatter 块，可带 `usage:` 块 |
 
 典型调用：
 
@@ -141,7 +161,7 @@ bundle patch 的 `secret-vault` 行支持：
 
 ```bash
 npm install --no-save
-npm test          # node --test：加解密、原子写、脱敏、审计、frontmatter、库生命周期
+npm test          # node --test：加解密、原子写、脱敏、审计、frontmatter、使用说明、库生命周期
 npm pack --dry-run
 ```
 

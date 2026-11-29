@@ -46,12 +46,33 @@ window.__ModuleLoader__.load({
       tags: 'Tags',
       tagsHint: 'Comma separated, optional.',
       notes: 'Notes (not secret)',
+      usageTitle: 'Usage notes',
+      usageHint: 'Non-secret documentation: what this credential is for, where and how it is used, and when to rotate it. Never put the password here.',
+      usageWhat: 'What it is for',
+      usageWhatPlaceholder: 'e.g. OpenAI API key for the billing assistant',
+      usageWhere: 'Where it is used',
+      usageWherePlaceholder: 'e.g. https://api.openai.com/v1, env OPENAI_API_KEY',
+      usageHow: 'How to use it',
+      usageHowPlaceholder: 'e.g. vault_exec with $OPENAI_API_KEY, or a curl example',
+      usageRotate: 'Rotation / expiry',
+      usageRotatePlaceholder: 'e.g. rotate every 90 days; expires 2027-01-01',
+      usageMissing: 'No usage notes',
+      usageMissingTip: 'Add usage notes so future you knows what this secret is for and how to use it.',
+      usageToggle: 'Usage',
+      usageEmpty: 'Not filled in',
+      usageNone: 'No usage notes yet. Add them so this credential is self-explanatory.',
+      usageEdit: 'Edit usage',
+      usageAdd: 'Add usage notes',
+      usageSave: 'Save usage',
+      usageSaving: 'Saving…',
+      usageSaved: 'Usage notes saved.',
+      usageMissingCount: 'missing usage notes',
       save: 'Save',
       saving: 'Saving…',
       cancel: 'Cancel',
       importTitle: 'Import frontmatter',
-      importHint: 'Paste one --- block with site, username and password. It is validated before anything is written.',
-      importPlaceholder: '---\nsite: https://api.example.com\nusername: alice\npassword: …\ntags: [work]\n---',
+      importHint: 'Paste one --- block with site, username and password, plus an optional indented usage: block (what/where/how/rotate). It is validated before anything is written.',
+      importPlaceholder: '---\nsite: https://api.example.com\nusername: alice\npassword: …\ntags: [work]\nusage:\n  what: billing assistant API key\n  where: https://api.example.com/v1\n  how: vault_exec with $API_TOKEN\n  rotate: every 90 days\n---',
       import: 'Import',
       importing: 'Importing…',
       reveal: 'Reveal',
@@ -116,12 +137,33 @@ window.__ModuleLoader__.load({
       tags: '标签',
       tagsHint: '逗号分隔，可省略。',
       notes: '备注（非机密）',
+      usageTitle: '使用说明',
+      usageHint: '非机密说明：这条凭据是干什么的、用在哪、怎么用、什么时候该换。不要把密码写在这里。',
+      usageWhat: '干什么用',
+      usageWhatPlaceholder: '例如：计费助手用的 OpenAI API key',
+      usageWhere: '用在哪',
+      usageWherePlaceholder: '例如：https://api.openai.com/v1，环境变量 OPENAI_API_KEY',
+      usageHow: '怎么用',
+      usageHowPlaceholder: '例如：用 vault_exec 引 $OPENAI_API_KEY，或写一条 curl 示例',
+      usageRotate: '轮换 / 有效期',
+      usageRotatePlaceholder: '例如：每 90 天轮换一次；2027-01-01 到期',
+      usageMissing: '未填写使用说明',
+      usageMissingTip: '补上使用说明，以后才知道这串密钥是干什么的、怎么用。',
+      usageToggle: '使用说明',
+      usageEmpty: '未填写',
+      usageNone: '还没有使用说明。补上它，这条凭据才看得懂。',
+      usageEdit: '编辑使用说明',
+      usageAdd: '填写使用说明',
+      usageSave: '保存使用说明',
+      usageSaving: '保存中…',
+      usageSaved: '使用说明已保存。',
+      usageMissingCount: '条缺使用说明',
       save: '保存',
       saving: '保存中…',
       cancel: '取消',
       importTitle: '导入 frontmatter',
-      importHint: '粘贴一个 --- 块，包含 site、username、password。写入前会先校验。',
-      importPlaceholder: '---\nsite: https://api.example.com\nusername: alice\npassword: …\ntags: [work]\n---',
+      importHint: '粘贴一个 --- 块，包含 site、username、password，可选再用缩进的 usage: 块写 what/where/how/rotate。写入前会先校验。',
+      importPlaceholder: '---\nsite: https://api.example.com\nusername: alice\npassword: …\ntags: [work]\nusage:\n  what: 计费助手用的 API key\n  where: https://api.example.com/v1\n  how: 用 vault_exec 引 $API_TOKEN\n  rotate: 每 90 天轮换\n---',
       import: '导入',
       importing: '导入中…',
       reveal: '查看',
@@ -195,6 +237,14 @@ window.__ModuleLoader__.load({
       '.sv_note { font-size: 11.5px; opacity: .55; line-height: 1.55; }',
       '.sv_lockicon { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; display: inline-block; }',
       '.sv_lockicon.off { background: #94a3b8; }',
+      '.sv_row_expand td { background: rgba(127,127,127,.06); padding: 10px 10px 14px; }',
+      '.sv_usage { display: grid; grid-template-columns: 108px 1fr; gap: 7px 14px; font-size: 12px; margin: 0 0 10px; }',
+      '.sv_usage dt { opacity: .55; margin: 0; }',
+      '.sv_usage dd { margin: 0; white-space: pre-wrap; word-break: break-word; }',
+      '.sv_usage_empty { opacity: .5; font-style: italic; }',
+      '.sv_usage_note { font-size: 11.5px; opacity: .6; margin: 0 0 10px; line-height: 1.55; }',
+      '.sv_toggle { background: transparent; border: none; color: inherit; cursor: pointer; opacity: .6; padding: 0; font: inherit; font-size: 11.5px; }',
+      '.sv_toggle:hover { opacity: 1; }',
     ].join('\n')
 
     function makeT(ctx) {
@@ -270,8 +320,38 @@ window.__ModuleLoader__.load({
       return date.toLocaleString()
     }
 
+    const USAGE_FIELDS = ['what', 'where', 'how', 'rotate']
+
+    function emptyUsage() {
+      return { what: '', where: '', how: '', rotate: '' }
+    }
+
+    function normalizeUsageDraft(usage) {
+      const source = usage && typeof usage === 'object' ? usage : {}
+      const draft = {}
+      for (const field of USAGE_FIELDS) {
+        draft[field] = typeof source[field] === 'string' ? source[field] : ''
+      }
+      return draft
+    }
+
+    function usageFilled(usage) {
+      return USAGE_FIELDS.some(function (field) {
+        return Boolean(usage && typeof usage[field] === 'string' && usage[field].trim().length > 0)
+      })
+    }
+
+    function usagePayload(draft) {
+      const usage = {}
+      for (const field of USAGE_FIELDS) {
+        const value = draft && typeof draft[field] === 'string' ? draft[field].trim() : ''
+        if (value.length > 0) usage[field] = value
+      }
+      return usage
+    }
+
     function emptyForm() {
-      return { id: '', site: '', username: '', password: '', envVar: '', tags: '', notes: '' }
+      return { id: '', site: '', username: '', password: '', envVar: '', tags: '', notes: '', usage: emptyUsage() }
     }
 
     function normalizeError(failure) {
@@ -303,6 +383,22 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function usageArea(label, value, onChange, placeholder) {
+      return h(
+        'label',
+        { className: 'sv_field wide' },
+        h('span', { className: 'sv_label' }, label),
+        h('textarea', {
+          className: 'sv_area',
+          value: value,
+          placeholder: placeholder || '',
+          onChange: function (event) {
+            onChange(event.target.value)
+          },
+        }),
+      )
+    }
+
     function Panel(props) {
       const api = props.api
       const t = props.t
@@ -318,6 +414,9 @@ window.__ModuleLoader__.load({
       const [nowTick, setNowTick] = React.useState(Date.now())
       const [importOpen, setImportOpen] = React.useState(false)
       const [importText, setImportText] = React.useState('')
+      // Inline usage editor: one expanded row at a time, with its own draft.
+      const [expandedId, setExpandedId] = React.useState(null)
+      const [usageDraft, setUsageDraft] = React.useState(null)
 
       const unlocked = Boolean(status && status.unlocked)
 
@@ -489,6 +588,9 @@ window.__ModuleLoader__.load({
           site: form.site,
           username: form.username,
           tags: form.tags,
+          // Always sent (possibly an empty object) so clearing every usage field
+          // in the editor really deletes them instead of leaving stale text.
+          usage: usagePayload(form.usage),
         }
         if (form.id) entry.id = form.id
         if (form.password) entry.password = form.password
@@ -515,10 +617,43 @@ window.__ModuleLoader__.load({
           envVar: '',
           tags: (entry.tags || []).join(', '),
           notes: '',
+          usage: normalizeUsageDraft(entry.usage),
         })
+        setExpandedId(null)
+        setUsageDraft(null)
         setRevealed(null)
         setError(null)
         setNotice(null)
+      }
+
+      const toggleUsage = function (entry) {
+        if (busy) return
+        if (expandedId === entry.id) {
+          setExpandedId(null)
+          setUsageDraft(null)
+          return
+        }
+        setExpandedId(entry.id)
+        setUsageDraft(null)
+      }
+
+      const beginUsageEdit = function (entry) {
+        setExpandedId(entry.id)
+        setUsageDraft(normalizeUsageDraft(entry.usage))
+      }
+
+      const saveUsage = function (entry) {
+        if (busy || !usageDraft) return
+        const payload = usagePayload(usageDraft)
+        attempt('usage:' + entry.id, function () {
+          return api.save({ id: entry.id, usage: payload })
+        }).then(function (value) {
+          if (!value) return
+          setExpandedId(null)
+          setUsageDraft(null)
+          setNotice(t('usageSaved'))
+          loadEntries()
+        })
       }
 
       const remove = function (entry) {
@@ -664,6 +799,92 @@ window.__ModuleLoader__.load({
         )
       }
 
+      const renderUsagePanel = function (entry) {
+        const editing = expandedId === entry.id && usageDraft !== null
+        const filled = usageFilled(entry.usage)
+        const current = normalizeUsageDraft(entry.usage)
+        const pairs = [
+          ['what', t('usageWhat')],
+          ['where', t('usageWhere')],
+          ['how', t('usageHow')],
+          ['rotate', t('usageRotate')],
+        ]
+        return h(
+          'tr',
+          { className: 'sv_row_expand' },
+          h(
+            'td',
+            { colSpan: 5 },
+            !filled && !editing
+              ? h(
+                  React.Fragment,
+                  null,
+                  h('p', { className: 'sv_usage_note' }, t('usageNone')),
+                  h('p', { className: 'sv_usage_note' }, t('usageMissingTip')),
+                )
+              : null,
+            editing
+              ? h(
+                  'div',
+                  { className: 'sv_field' },
+                  h('span', { className: 'sv_hint' }, t('usageHint')),
+                  usageArea(t('usageWhat'), usageDraft.what, function (value) {
+                    setUsageDraft({ ...usageDraft, what: value })
+                  }, t('usageWhatPlaceholder')),
+                  usageArea(t('usageWhere'), usageDraft.where, function (value) {
+                    setUsageDraft({ ...usageDraft, where: value })
+                  }, t('usageWherePlaceholder')),
+                  usageArea(t('usageHow'), usageDraft.how, function (value) {
+                    setUsageDraft({ ...usageDraft, how: value })
+                  }, t('usageHowPlaceholder')),
+                  usageArea(t('usageRotate'), usageDraft.rotate, function (value) {
+                    setUsageDraft({ ...usageDraft, rotate: value })
+                  }, t('usageRotatePlaceholder')),
+                  h(
+                    'div',
+                    { className: 'sv_bar' },
+                    h(
+                      'button',
+                      { className: 'sv_btn primary small', type: 'button', disabled: busy !== null, onClick: function () { saveUsage(entry) } },
+                      busy === 'usage:' + entry.id ? t('usageSaving') : t('usageSave'),
+                    ),
+                    h(
+                      'button',
+                      { className: 'sv_btn small', type: 'button', onClick: function () { setUsageDraft(null) } },
+                      t('cancel'),
+                    ),
+                  ),
+                )
+              : h(
+                  React.Fragment,
+                  null,
+                  h(
+                    'dl',
+                    { className: 'sv_usage' },
+                    pairs.map(function (pair) {
+                      const value = current[pair[0]]
+                      return h(
+                        React.Fragment,
+                        { key: pair[0] },
+                        h('dt', null, pair[1]),
+                        h('dd', { className: value ? '' : 'sv_usage_empty' }, value || t('usageEmpty')),
+                      )
+                    }),
+                  ),
+                  h(
+                    'div',
+                    { className: 'sv_bar' },
+                    h(
+                      'button',
+                      { className: 'sv_btn small', type: 'button', disabled: busy !== null, onClick: function () { beginUsageEdit(entry) } },
+                      filled ? t('usageEdit') : t('usageAdd'),
+                    ),
+                  ),
+                ),
+          ),
+        )
+      }
+
       const renderRows = function () {
         if (entries.length === 0) {
           return h('div', { className: 'sv_empty' }, t('empty'), h('small', null, t('emptyHint')))
@@ -690,53 +911,68 @@ window.__ModuleLoader__.load({
             entries.map(function (entry) {
               const revealing = busy === 'reveal:' + entry.id
               return h(
-                'tr',
-                { key: entry.id, className: 'sv_row' },
+                React.Fragment,
+                { key: entry.id },
                 h(
-                  'td',
-                  null,
-                  h('div', { className: 'sv_site' }, entry.site),
-                  h('div', { className: 'sv_id' }, entry.id),
-                ),
-                h(
-                  'td',
-                  null,
-                  h('span', null, entry.username),
-                  renderRevealCell(entry),
-                ),
-                h(
-                  'td',
-                  null,
-                  (entry.tags || []).length > 0
-                    ? entry.tags.map(function (tag) {
-                        return h('span', { key: tag, className: 'sv_badge' }, tag)
-                      })
-                    : h('span', { className: 'sv_meta' }, '—'),
-                ),
-                h('td', null, h('span', { className: 'sv_meta' }, formatTime(entry.updatedAt))),
-                h(
-                  'td',
-                  null,
+                  'tr',
+                  { className: 'sv_row' },
                   h(
-                    'div',
-                    { className: 'sv_actions' },
+                    'td',
+                    null,
+                    h('div', { className: 'sv_site' }, entry.site),
+                    h('div', { className: 'sv_id' }, entry.id),
                     h(
-                      'button',
-                      { className: 'sv_btn small', type: 'button', disabled: busy !== null, onClick: function () { reveal(entry) } },
-                      revealing ? t('revealBusy') : revealed && revealed.id === entry.id ? t('hide') : t('reveal'),
+                      'div',
+                      { className: 'sv_bar' },
+                      !usageFilled(entry.usage) ? h('span', { className: 'sv_badge warn' }, t('usageMissing')) : null,
+                      h(
+                        'button',
+                        { className: 'sv_toggle', type: 'button', onClick: function () { toggleUsage(entry) } },
+                        (expandedId === entry.id ? '▾ ' : '▸ ') + t('usageToggle'),
+                      ),
                     ),
+                  ),
+                  h(
+                    'td',
+                    null,
+                    h('span', null, entry.username),
+                    renderRevealCell(entry),
+                  ),
+                  h(
+                    'td',
+                    null,
+                    (entry.tags || []).length > 0
+                      ? entry.tags.map(function (tag) {
+                          return h('span', { key: tag, className: 'sv_badge' }, tag)
+                        })
+                      : h('span', { className: 'sv_meta' }, '—'),
+                  ),
+                  h('td', null, h('span', { className: 'sv_meta' }, formatTime(entry.updatedAt))),
+                  h(
+                    'td',
+                    null,
                     h(
-                      'button',
-                      { className: 'sv_btn small', type: 'button', disabled: busy !== null, onClick: function () { edit(entry) } },
-                      t('edit'),
-                    ),
-                    h(
-                      'button',
-                      { className: 'sv_btn small danger', type: 'button', disabled: busy !== null, onClick: function () { remove(entry) } },
-                      t('delete'),
+                      'div',
+                      { className: 'sv_actions' },
+                      h(
+                        'button',
+                        { className: 'sv_btn small', type: 'button', disabled: busy !== null, onClick: function () { reveal(entry) } },
+                        revealing ? t('revealBusy') : revealed && revealed.id === entry.id ? t('hide') : t('reveal'),
+                      ),
+                      h(
+                        'button',
+                        { className: 'sv_btn small', type: 'button', disabled: busy !== null, onClick: function () { edit(entry) } },
+                        t('edit'),
+                      ),
+                      h(
+                        'button',
+                        { className: 'sv_btn small danger', type: 'button', disabled: busy !== null, onClick: function () { remove(entry) } },
+                        t('delete'),
+                      ),
                     ),
                   ),
                 ),
+                expandedId === entry.id ? renderUsagePanel(entry) : null,
               )
             }),
           ),
@@ -745,6 +981,9 @@ window.__ModuleLoader__.load({
 
       const renderUnlocked = function () {
         const autoLock = status.lockAfterMinutes > 0 ? status.lockAfterMinutes + ' ' + t('autoLockMinutes') : t('autoLockNever')
+        const missingUsage = entries.filter(function (entry) {
+          return !usageFilled(entry.usage)
+        }).length
         return h(
           React.Fragment,
           null,
@@ -753,6 +992,7 @@ window.__ModuleLoader__.load({
             { className: 'sv_bar' },
             h('span', { className: 'sv_badge ok' }, h('span', { className: 'sv_lockicon' }), ' ', t('unlocked')),
             h('span', { className: 'sv_meta' }, entries.length + ' ' + t('entries')),
+            missingUsage > 0 ? h('span', { className: 'sv_badge warn' }, missingUsage + ' ' + t('usageMissingCount')) : null,
             h('span', { className: 'sv_meta' }, t('autoLock') + ': ' + autoLock),
             h(
               'button',
@@ -799,6 +1039,24 @@ window.__ModuleLoader__.load({
                   },
                 }),
               ),
+              h(
+                'div',
+                { className: 'sv_field wide' },
+                h('span', { className: 'sv_label' }, t('usageTitle')),
+                h('span', { className: 'sv_hint' }, t('usageHint')),
+              ),
+              usageArea(t('usageWhat'), form.usage.what, function (value) {
+                setForm({ ...form, usage: { ...form.usage, what: value } })
+              }, t('usageWhatPlaceholder')),
+              usageArea(t('usageWhere'), form.usage.where, function (value) {
+                setForm({ ...form, usage: { ...form.usage, where: value } })
+              }, t('usageWherePlaceholder')),
+              usageArea(t('usageHow'), form.usage.how, function (value) {
+                setForm({ ...form, usage: { ...form.usage, how: value } })
+              }, t('usageHowPlaceholder')),
+              usageArea(t('usageRotate'), form.usage.rotate, function (value) {
+                setForm({ ...form, usage: { ...form.usage, rotate: value } })
+              }, t('usageRotatePlaceholder')),
             ),
             h(
               'div',

@@ -30,9 +30,9 @@ Open a conversation and select **Vault** next to *Chat / Trace / Stats*.
 
 1. **Create a vault** with a master password of at least 8 characters. There is no recovery: the password is not stored anywhere.
 2. **Unlock** after a restart or after idle auto-lock.
-3. **Add / edit / delete** credentials. Fields: site, username, password, optional environment-variable name (used by `vault_exec`), tags, and a non-secret note.
+3. **Add / edit / delete** credentials. Fields: site, username, password, optional environment-variable name (used by `vault_exec`), tags, a non-secret note, and the four **usage notes** (see below). Each row can be expanded in place to read its usage notes and edit them; rows without any usage notes carry a warning badge.
 4. **Reveal** shows the plaintext for 15 seconds, then hides it again. The button is labelled as audited because it is.
-5. **Import** accepts one frontmatter block:
+5. **Import** accepts one frontmatter block, optionally with a nested `usage:` block:
 
    ```
    ---
@@ -41,20 +41,40 @@ Open a conversation and select **Vault** next to *Chat / Trace / Stats*.
    password: ...
    envVar: EXAMPLE_API_KEY
    tags: [work, api]
+   usage:
+     what: billing assistant API key
+     where: https://api.example.com/v1, env EXAMPLE_API_KEY
+     how: vault_exec with $EXAMPLE_API_KEY
+     rotate: every 90 days
    ---
    ```
+
+## Usage notes
+
+A credential is only useful if you still remember what it is for. Every entry therefore has an optional `usage` object with four free-text fields:
+
+| Field | Answers |
+|---|---|
+| `what` | What is this secret for? |
+| `where` | Which service, endpoint, host or environment variable uses it? |
+| `how` | How do I use it? A command, a `vault_exec` call, a curl example. |
+| `rotate` | When should it be rotated or does it expire? |
+
+Usage notes are **non-secret metadata**: they are stored inside the encrypted payload but are returned by `vault_list`, because that is what lets an agent pick the right credential. Never put the password in a usage field; nothing in the plugin copies a secret into them.
+
+All four fields are optional and any single filled field counts as "has usage notes". Entries written by older versions simply have no `usage` field and read back as four empty strings — no migration is needed. `vault_status` reports `usageCount` and `missingUsageCount`, and the panel shows how many entries still need notes.
 
 ## Agent tools
 
 | Tool | Returns | Notes |
 |---|---|---|
-| `vault_status` | exists / unlocked / entry count / auto-lock | never a secret |
-| `vault_list` | `id`, `site`, `username`, `tags`, `updatedAt` | metadata only; no password, no notes |
+| `vault_status` | exists / unlocked / entry count / usage counts / auto-lock | never a secret |
+| `vault_list` | `id`, `site`, `username`, `tags`, `usage`, `updatedAt` | metadata only; no password, no free-form notes |
 | `vault_exec` | exit code, redacted stdout/stderr | secret injected as an env var, audited |
 | `vault_reveal` | full entry including plaintext | audited; use only when the user asks to see it |
-| `vault_save` | saved metadata | create or update; empty password on update keeps the old one |
+| `vault_save` | saved metadata | create or update; empty password on update keeps the old one; accepts `usage` |
 | `vault_remove` | `{ removed: true }` | audited |
-| `vault_import` | imported metadata | one validated frontmatter block |
+| `vault_import` | imported metadata | one validated frontmatter block, optional `usage:` block |
 
 Typical call:
 
@@ -141,7 +161,7 @@ The bundle patch row `secret-vault` accepts:
 
 ```bash
 npm install --no-save
-npm test          # node --test: crypto, atomic writes, redaction, audit, frontmatter, vault lifecycle
+npm test          # node --test: crypto, atomic writes, redaction, audit, frontmatter, usage notes, vault lifecycle
 npm pack --dry-run
 ```
 

@@ -93,10 +93,11 @@ test('init rejects weak passwords and a second vault in the same directory', (t)
 test('list returns metadata only 鈥?never the password or notes', (t) => {
   const h = seed(t)
   const [entry] = h.vault.list()
-  assert.deepEqual(Object.keys(entry).sort(), ['id', 'site', 'tags', 'updatedAt', 'username'])
+  assert.deepEqual(Object.keys(entry).sort(), ['id', 'site', 'tags', 'updatedAt', 'usage', 'username'])
   assert.equal(entry.id, h.id)
   assert.equal(entry.site, 'https://api.example.com')
   assert.deepEqual(entry.tags, ['work', 'api'])
+  assert.deepEqual(entry.usage, { what: '', where: '', how: '', rotate: '' })
   assert.ok(!JSON.stringify(entry).includes(SECRET))
 })
 
