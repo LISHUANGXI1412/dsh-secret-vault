@@ -29,7 +29,7 @@ npm install --no-save
 打开会话，在 *Chat / Trace / Stats* 旁边选择 **保险库**。
 
 1. **创建库**：主密码至少 8 个字符。没有找回机制——密码不保存在任何地方。
-2. **解锁**：重启后或空闲自动锁定后需要重新解锁。
+2. **解锁**：重启或空闲自动锁定后需要重新解锁——除非开启了**设备密钥模式**，此时宿主自动解锁，这一步会跳过。同一个「锁定模式」卡片可在密码模式与设备模式之间切换（切换前有风险确认）。
 3. **新增 / 编辑 / 删除**：字段为站点、用户名、密码、可选的环境变量名（供 `vault_exec` 使用）、标签、非机密备注，以及四段**使用说明**（见下）。每条凭据都能就地展开查看使用说明并直接编辑；没填说明的条目会带醒目的警示标记。
 4. **查看**：明文显示 15 秒后自动隐藏。按钮上标注「已审计」，因为确实会写审计。
 5. **导入** 一个 frontmatter 块，可以带嵌套的 `usage:` 块：
@@ -64,6 +64,21 @@ npm install --no-save
 
 四段全部可选，任意一段填了就算「有使用说明」。旧版本写下的条目没有 `usage` 字段，读出来就是四个空字符串——不需要迁移，也不会报错。`vault_status` 会报告 `usageCount` 和 `missingUsageCount`（缺说明的条目数），面板顶部也会显示还有多少条缺说明。
 
+## 锁定模式（免密码的设备密钥模式）
+
+默认是**密码模式**：重启后和空闲 15 分钟后锁定，必须先在面板解锁，Agent 工具才能使用凭据。
+
+**设备密钥模式**免去这一步：DSH 启动时宿主自动解锁，并且禁用空闲自动锁定，`vault_*` 工具开箱即用。库仍然加密，设备模式只是换成了「主密钥从哪来」：
+
+- 首次启用时在库目录生成 32 字节随机设备密钥。
+- Windows 上用 **DPAPI** 保护（`powershell.exe` + `System.Security`，只由当前 Windows 用户可解），`status`/`getConfig` 如实返回 `protection: "dpapi"`。
+- 非 Windows，或 DPAPI 失败时降级为明文 `device-key.bin` + 权限 0600（Windows 上尽力设置 ACL），如实返回 `protection: "keyfile"`。
+- 模式记录在 `vault.json` 旁边的 `config.json`：`{"lockMode":"device","protection":"dpapi"}`。没有这个文件就是密码模式，老用户行为完全不变。`vault.json` 里也会记录 `lockMode`；更早写下的文件没有该字段，按密码库读取。
+
+从密码库切到设备模式需要先成功解锁一次（面板会让你输入主密码），然后用设备密钥重新加密。切回密码模式需要设置新的主密码，同样重新加密并删除设备密钥。每次重新加密都会留下上一版的 `vault.json.bak`，并且是「全有或全无」：如果写 `config.json` 失败，`vault.json` 会按字节还原，旧密码照常可用。
+
+> **安全提示**：设备模式只防误泄露（日志、备份、把目录拷到别的机器）。它**防不住**能用你 Windows 账号的人——对方同样能解密这个库。面板在每次切换前都会明确提示。
+
 ## Agent 工具
 
 | 工具 | 返回 | 说明 |
@@ -92,7 +107,10 @@ npm install --no-save
 默认目录：`~/.dsh/secret-vault/`
 
 - `vault.json` —— 加密后的库文件
+- `vault.json.bak` —— 上一次切换锁定模式前的库文件
 - `vault-audit.jsonl` —— 只追加的审计日志
+- `config.json` —— 锁定模式（`password` / `device`）；缺失即密码模式
+- `device-key.bin` / `device-key.dpapi.bin` —— 设备密钥材料，仅设备模式存在
 
 `vault.json` 是带版本号的 JSON：
 
@@ -165,7 +183,7 @@ npm test          # node --test：加解密、原子写、脱敏、审计、fron
 npm pack --dry-run
 ```
 
-纯逻辑模块（`lib/crypto.js`、`lib/atomic.js`、`lib/redact.js`、`lib/frontmatter.js`、`lib/vault.js`、`lib/wire.js`）除 Node 内置模块外没有运行时依赖。面板和 Typert RPC 层不在单元测试覆盖范围内，需要在运行中的 DSH 里验证。
+纯逻辑模块（`lib/crypto.js`、`lib/atomic.js`、`lib/redact.js`、`lib/frontmatter.js`、`lib/vault.js`、`lib/wire.js`、`lib/config.js`、`lib/device-key.js`、`lib/lock-mode.js`）除 Node 内置模块外没有运行时依赖。面板和 Typert RPC 层不在单元测试覆盖范围内，需要在运行中的 DSH 里验证。
 
 **Remote 调用契约**：本包是纯 JavaScript、没有 Typert 编译产物，所以网关走受支持的 SRC（源码）回退——它把方法**形参名当作 `args` 的 wire 字段名**。`lib/wire.js` 记录这份映射，`test/wire.test.mjs` 校验宿主方法签名与面板映射是否一致，面板所有调用都由这一处生成。只改 `lib/remote.mjs` 的形参名而不同步 `lib/wire.js`，会让面板重新出现 `args fields do not match the descriptor: unexpected …`。
 

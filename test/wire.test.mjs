@@ -18,6 +18,7 @@ function parameterNames(fn) {
 test('the wire contract covers every exported method exactly once', () => {
   assert.deepEqual(wireMethods().sort(), [
     'exec',
+    'getConfig',
     'import',
     'init',
     'list',
@@ -25,6 +26,7 @@ test('the wire contract covers every exported method exactly once', () => {
     'remove',
     'reveal',
     'save',
+    'setLockMode',
     'status',
     'unlock',
   ])
@@ -38,8 +40,9 @@ test('wireArgs builds the single-field args object the SRC descriptor expects', 
   assert.deepEqual(wireArgs('reveal', 'cred_1'), { id: 'cred_1' })
   assert.deepEqual(wireArgs('import', '---\nsite: x\n---'), { text: '---\nsite: x\n---' })
   assert.deepEqual(wireArgs('exec', { id: 'cred_1', command: 'echo hi' }), { request: { id: 'cred_1', command: 'echo hi' } })
+  assert.deepEqual(wireArgs('setLockMode', { mode: 'device', password: 'pw' }), { request: { mode: 'device', password: 'pw' } })
   // No-argument methods always send an empty plain object, never undefined.
-  for (const method of ['status', 'lock', 'list']) assert.deepEqual(wireArgs(method, { ignored: true }), {})
+  for (const method of ['status', 'lock', 'list', 'getConfig']) assert.deepEqual(wireArgs(method, { ignored: true }), {})
   assert.throws(() => wireArgs('unknownMethod', 1), /unknown secretVault method/)
 })
 

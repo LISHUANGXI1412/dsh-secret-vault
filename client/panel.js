@@ -67,6 +67,26 @@ window.__ModuleLoader__.load({
       usageSaving: 'Saving…',
       usageSaved: 'Usage notes saved.',
       usageMissingCount: 'missing usage notes',
+      modeTitle: 'Lock mode',
+      modePassword: 'Password mode',
+      modeDevice: 'Device key mode',
+      modeCurrent: 'Current',
+      modePasswordHint: 'The vault locks on restart and after idle. Unlock it here so agent tools can use credentials.',
+      modeDeviceHint: 'Unlocks automatically when DSH starts and never idle-locks, so agent tools work without a prompt. The device key stays on this machine.',
+      modeRisk: 'Device mode only protects against accidental leaks (logs, backups, copying the folder elsewhere). It does NOT stop anyone who can use your Windows account — they can decrypt the vault too.',
+      protectionDpapi: 'DPAPI · current Windows user',
+      protectionKeyfile: 'keyfile · 0600',
+      protectionUnknown: 'unknown',
+      enableDevice: 'Enable device key mode (no password)',
+      disableDevice: 'Switch back to password mode',
+      modeUnlockFirst: 'Unlock the vault once with your master password to convert it. Credentials stay as they are; only the encryption key changes.',
+      modeNewPasswordHint: 'Choose a new master password for password mode. The device key will be deleted.',
+      modeConfirmDevice: 'Enable device key mode? The vault will be re-encrypted with a key bound to this machine. Only do this on a computer you trust.',
+      modeConfirmPassword: 'Switch back to password mode? The device key will be deleted and the vault re-encrypted under the new master password.',
+      modeApply: 'Confirm',
+      modeSwitchBusy: 'Applying…',
+      modeApplied: 'Lock mode updated.',
+      modeFailed: 'Lock mode was not changed.',
       save: 'Save',
       saving: 'Saving…',
       cancel: 'Cancel',
@@ -158,6 +178,26 @@ window.__ModuleLoader__.load({
       usageSaving: '保存中…',
       usageSaved: '使用说明已保存。',
       usageMissingCount: '条缺使用说明',
+      modeTitle: '锁定模式',
+      modePassword: '密码模式',
+      modeDevice: '设备密钥模式',
+      modeCurrent: '当前',
+      modePasswordHint: '重启或空闲后会锁定，需要在这里解锁，Agent 工具才能使用凭据。',
+      modeDeviceHint: 'DSH 启动即自动解锁，且不会空闲锁定，Agent 工具无需提示就能使用。设备密钥只保存在这台机器上。',
+      modeRisk: '设备模式只防误泄露（日志、备份、把目录发给别人）。它防不住能用你 Windows 账号的人——对方同样能解密这个库。',
+      protectionDpapi: 'DPAPI · 当前 Windows 用户',
+      protectionKeyfile: 'keyfile · 0600',
+      protectionUnknown: '未知',
+      enableDevice: '启用设备密钥模式（无需密码）',
+      disableDevice: '改回密码模式',
+      modeUnlockFirst: '先用主密码解锁一次即可转换。凭据内容不变，只是换加密密钥。',
+      modeNewPasswordHint: '为密码模式设置新的主密码。设备密钥会被删除。',
+      modeConfirmDevice: '启用设备密钥模式？库会用与这台机器绑定的密钥重新加密。只在这台你信任的电脑上这样做。',
+      modeConfirmPassword: '改回密码模式？设备密钥会被删除，库会用新的主密码重新加密。',
+      modeApply: '确认',
+      modeSwitchBusy: '切换中…',
+      modeApplied: '锁定模式已更新。',
+      modeFailed: '锁定模式未改变。',
       save: '保存',
       saving: '保存中…',
       cancel: '取消',
@@ -245,6 +285,7 @@ window.__ModuleLoader__.load({
       '.sv_usage_note { font-size: 11.5px; opacity: .6; margin: 0 0 10px; line-height: 1.55; }',
       '.sv_toggle { background: transparent; border: none; color: inherit; cursor: pointer; opacity: .6; padding: 0; font: inherit; font-size: 11.5px; }',
       '.sv_toggle:hover { opacity: 1; }',
+      '.sv_mode_risk { font-size: 11.5px; line-height: 1.55; color: #f97316; }',
     ].join('\n')
 
     function makeT(ctx) {
@@ -269,6 +310,7 @@ window.__ModuleLoader__.load({
       // method below sends the right shape, and no method can drift alone.
       const WIRE = {
         status: null,
+        getConfig: null,
         init: 'password',
         unlock: 'password',
         lock: null,
@@ -278,6 +320,7 @@ window.__ModuleLoader__.load({
         reveal: 'id',
         exec: 'request',
         import: 'text',
+        setLockMode: 'request',
       }
 
       function call(method, value) {
@@ -305,6 +348,12 @@ window.__ModuleLoader__.load({
       return {
         status: function () {
           return call('status')
+        },
+        getConfig: function () {
+          return call('getConfig')
+        },
+        setLockMode: function (request) {
+          return call('setLockMode', request)
         },
         init: function (password) {
           return call('init', password)
@@ -437,6 +486,9 @@ window.__ModuleLoader__.load({
       // Inline usage editor: one expanded row at a time, with its own draft.
       const [expandedId, setExpandedId] = React.useState(null)
       const [usageDraft, setUsageDraft] = React.useState(null)
+      // Lock-mode configuration (`device` = no password, auto-unlock).
+      const [config, setConfig] = React.useState(null)
+      const [modeForm, setModeForm] = React.useState(null)
 
       const unlocked = Boolean(status && status.unlocked)
 
@@ -492,6 +544,28 @@ window.__ModuleLoader__.load({
           )
         },
         [api],
+      )
+
+      const loadConfig = React.useCallback(
+        function () {
+          return api.getConfig().then(
+            function (value) {
+              setConfig(value)
+            },
+            function () {
+              // An older Host half without getConfig simply has no mode UI.
+              setConfig(null)
+            },
+          )
+        },
+        [api],
+      )
+
+      React.useEffect(
+        function () {
+          loadConfig()
+        },
+        [loadConfig],
       )
 
       React.useEffect(
@@ -557,6 +631,7 @@ window.__ModuleLoader__.load({
           setMaster('')
           setStatus(value)
           loadEntries()
+          loadConfig()
         })
       }
 
@@ -577,6 +652,7 @@ window.__ModuleLoader__.load({
           setSetup({ password: '', confirm: '' })
           setStatus(value)
           loadEntries()
+          loadConfig()
         })
       }
 
@@ -591,6 +667,7 @@ window.__ModuleLoader__.load({
           setRevealed(null)
           setForm(emptyForm())
           setNotice(null)
+          loadConfig()
         })
       }
 
@@ -676,6 +753,50 @@ window.__ModuleLoader__.load({
         })
       }
 
+      const openModeForm = function (mode) {
+        const needsUnlock = mode === 'device' && Boolean(config && config.exists && !config.unlocked)
+        setModeForm({ mode: mode, password: '', confirm: '', needsUnlock: needsUnlock })
+        setError(null)
+        setNotice(null)
+      }
+
+      const cancelMode = function () {
+        setModeForm(null)
+      }
+
+      const applyMode = function () {
+        if (!modeForm || busy) return
+        const mode = modeForm.mode
+        if (mode === 'password') {
+          if (modeForm.password.length < 8) {
+            setError({ code: 'WEAK_PASSWORD', message: t('weakPassword') })
+            return
+          }
+          if (modeForm.password !== modeForm.confirm) {
+            setError({ code: 'MISMATCH', message: t('mismatch') })
+            return
+          }
+        }
+        if (mode === 'device' && modeForm.needsUnlock && modeForm.password.length === 0) {
+          setError({ code: 'VAULT_LOCKED', message: t('modeUnlockFirst') })
+          return
+        }
+        // Second confirmation: mode changes re-encrypt the whole vault.
+        if (!window.confirm(mode === 'device' ? t('modeConfirmDevice') : t('modeConfirmPassword'))) return
+        const request = { mode: mode }
+        if (modeForm.password) request.password = modeForm.password
+        attempt('setLockMode', function () {
+          return api.setLockMode(request)
+        }).then(function (value) {
+          if (!value) return
+          setModeForm(null)
+          setConfig(value)
+          setNotice(t('modeApplied'))
+          refreshStatus()
+          loadEntries()
+        })
+      }
+
       const remove = function (entry) {
         if (busy) return
         if (!window.confirm(t('deleteConfirm'))) return
@@ -725,6 +846,72 @@ window.__ModuleLoader__.load({
         })
       }
 
+      const renderModePanel = function () {
+        if (!config) return null
+        const device = config.lockMode === 'device'
+        const protection =
+          config.protection === 'dpapi' ? t('protectionDpapi') : config.protection === 'keyfile' ? t('protectionKeyfile') : t('protectionUnknown')
+        const editing = modeForm !== null
+        return h(
+          'div',
+          { className: 'sv_card' },
+          h(
+            'div',
+            { className: 'sv_bar' },
+            h('h3', null, t('modeTitle')),
+            h('span', { className: 'sv_badge' + (device ? ' warn' : '') }, device ? t('modeDevice') : t('modePassword')),
+            device ? h('span', { className: 'sv_badge' }, t('modeCurrent') + ': ' + protection) : null,
+          ),
+          h('p', null, device ? t('modeDeviceHint') : t('modePasswordHint')),
+          device ? h('p', { className: 'sv_mode_risk' }, t('modeRisk')) : null,
+          editing
+            ? h(
+                React.Fragment,
+                null,
+                modeForm.needsUnlock
+                  ? h('p', { className: 'sv_hint' }, t('modeUnlockFirst'))
+                  : modeForm.mode === 'password'
+                    ? h('p', { className: 'sv_hint' }, t('modeNewPasswordHint'))
+                    : null,
+                modeForm.needsUnlock
+                  ? inputField(t('masterPassword'), modeForm.password, function (value) {
+                      setModeForm({ ...modeForm, password: value })
+                    }, { type: 'password' })
+                  : modeForm.mode === 'password'
+                    ? h(
+                        'div',
+                        { className: 'sv_form' },
+                        inputField(t('password'), modeForm.password, function (value) {
+                          setModeForm({ ...modeForm, password: value })
+                        }, { type: 'password' }),
+                        inputField(t('confirmPassword'), modeForm.confirm, function (value) {
+                          setModeForm({ ...modeForm, confirm: value })
+                        }, { type: 'password' }),
+                      )
+                    : null,
+                h(
+                  'div',
+                  { className: 'sv_bar' },
+                  h(
+                    'button',
+                    { className: 'sv_btn primary small', type: 'button', disabled: busy !== null, onClick: applyMode },
+                    busy === 'setLockMode' ? t('modeSwitchBusy') : t('modeApply'),
+                  ),
+                  h('button', { className: 'sv_btn small', type: 'button', onClick: cancelMode }, t('cancel')),
+                ),
+              )
+            : h(
+                'div',
+                { className: 'sv_bar' },
+                h(
+                  'button',
+                  { className: 'sv_btn small', type: 'button', disabled: busy !== null, onClick: function () { openModeForm(device ? 'password' : 'device') } },
+                  device ? t('disableDevice') : t('enableDevice'),
+                ),
+              ),
+        )
+      }
+
       const renderHeader = function () {
         return h(
           'div',
@@ -742,63 +929,73 @@ window.__ModuleLoader__.load({
 
       const renderLocked = function () {
         return h(
-          'div',
-          { className: 'sv_card' },
-          h('h3', null, t('lockedTitle')),
-          h('p', null, t('lockedHint')),
+          React.Fragment,
+          null,
+          renderModePanel(),
           h(
             'div',
-            { className: 'sv_bar' },
-            h('input', {
-              className: 'sv_input',
-              style: { maxWidth: '320px' },
-              type: 'password',
-              value: master,
-              placeholder: t('masterPassword'),
-              autoComplete: 'off',
-              onChange: function (event) {
-                setMaster(event.target.value)
-              },
-              onKeyDown: function (event) {
-                if (event.key === 'Enter') unlock()
-              },
-            }),
+            { className: 'sv_card' },
+            h('h3', null, t('lockedTitle')),
+            h('p', null, t('lockedHint')),
             h(
-              'button',
-              { className: 'sv_btn primary', type: 'button', disabled: busy !== null || master.length === 0, onClick: unlock },
-              busy === 'unlock' ? t('unlockBusy') : t('unlock'),
+              'div',
+              { className: 'sv_bar' },
+              h('input', {
+                className: 'sv_input',
+                style: { maxWidth: '320px' },
+                type: 'password',
+                value: master,
+                placeholder: t('masterPassword'),
+                autoComplete: 'off',
+                onChange: function (event) {
+                  setMaster(event.target.value)
+                },
+                onKeyDown: function (event) {
+                  if (event.key === 'Enter') unlock()
+                },
+              }),
+              h(
+                'button',
+                { className: 'sv_btn primary', type: 'button', disabled: busy !== null || master.length === 0, onClick: unlock },
+                busy === 'unlock' ? t('unlockBusy') : t('unlock'),
+              ),
             ),
+            h('span', { className: 'sv_meta' }, t('storePath') + ': ' + (status.vaultPath || '—')),
           ),
-          h('span', { className: 'sv_meta' }, t('storePath') + ': ' + (status.vaultPath || '—')),
         )
       }
 
       const renderSetup = function () {
         return h(
-          'div',
-          { className: 'sv_card' },
-          h('h3', null, t('createTitle')),
-          h('p', null, t('createHint')),
+          React.Fragment,
+          null,
           h(
             'div',
-            { className: 'sv_form' },
-            inputField(t('password'), setup.password, function (value) {
-              setSetup({ password: value, confirm: setup.confirm })
-            }, { type: 'password' }),
-            inputField(t('confirmPassword'), setup.confirm, function (value) {
-              setSetup({ password: setup.password, confirm: value })
-            }, { type: 'password' }),
-          ),
-          h(
-            'div',
-            { className: 'sv_bar' },
+            { className: 'sv_card' },
+            h('h3', null, t('createTitle')),
+            h('p', null, t('createHint')),
             h(
-              'button',
-              { className: 'sv_btn primary', type: 'button', disabled: busy !== null, onClick: create },
-              busy === 'create' ? t('createBusy') : t('create'),
+              'div',
+              { className: 'sv_form' },
+              inputField(t('password'), setup.password, function (value) {
+                setSetup({ password: value, confirm: setup.confirm })
+              }, { type: 'password' }),
+              inputField(t('confirmPassword'), setup.confirm, function (value) {
+                setSetup({ password: setup.password, confirm: value })
+              }, { type: 'password' }),
             ),
-            h('span', { className: 'sv_hint' }, t('cryptoNote')),
+            h(
+              'div',
+              { className: 'sv_bar' },
+              h(
+                'button',
+                { className: 'sv_btn primary', type: 'button', disabled: busy !== null, onClick: create },
+                busy === 'create' ? t('createBusy') : t('create'),
+              ),
+              h('span', { className: 'sv_hint' }, t('cryptoNote')),
+            ),
           ),
+          renderModePanel(),
         )
       }
 
@@ -1025,6 +1222,7 @@ window.__ModuleLoader__.load({
               busy === 'lock' ? t('lock') + '…' : t('lock'),
             ),
           ),
+          renderModePanel(),
           h(
             'div',
             { className: 'sv_card' },

@@ -29,7 +29,7 @@ npm install --no-save
 Open a conversation and select **Vault** next to *Chat / Trace / Stats*.
 
 1. **Create a vault** with a master password of at least 8 characters. There is no recovery: the password is not stored anywhere.
-2. **Unlock** after a restart or after idle auto-lock.
+2. **Unlock** after a restart or after idle auto-lock — unless **device key mode** is on, in which case the Host unlocks itself and this step is skipped. The same **Lock mode** card switches between password and device mode (with a confirmation that states the risk).
 3. **Add / edit / delete** credentials. Fields: site, username, password, optional environment-variable name (used by `vault_exec`), tags, a non-secret note, and the four **usage notes** (see below). Each row can be expanded in place to read its usage notes and edit them; rows without any usage notes carry a warning badge.
 4. **Reveal** shows the plaintext for 15 seconds, then hides it again. The button is labelled as audited because it is.
 5. **Import** accepts one frontmatter block, optionally with a nested `usage:` block:
@@ -64,6 +64,21 @@ Usage notes are **non-secret metadata**: they are stored inside the encrypted pa
 
 All four fields are optional and any single filled field counts as "has usage notes". Entries written by older versions simply have no `usage` field and read back as four empty strings — no migration is needed. `vault_status` reports `usageCount` and `missingUsageCount`, and the panel shows how many entries still need notes.
 
+## Lock modes (no-password device mode)
+
+By default the vault uses **password mode**: it locks on restart and after 15 idle minutes, and the panel must unlock it before agent tools can use a credential.
+
+**Device key mode** removes that prompt: the Host unlocks the vault automatically when DSH starts and idle auto-lock is disabled, so `vault_*` tools work immediately. The vault is still encrypted — device mode only changes where the master secret comes from:
+
+- On first enable a random 32-byte device key is created in the vault directory.
+- Windows: the key is protected with **DPAPI** under the current Windows user (`powershell.exe` + `System.Security`). `status`/`getConfig` report `protection: "dpapi"`.
+- Non-Windows, or if DPAPI fails: a plaintext `device-key.bin` with mode `0600` (best-effort ACL on Windows). Reported honestly as `protection: "keyfile"`.
+- The mode is stored in `config.json` next to `vault.json` as `{"lockMode":"device","protection":"dpapi"}`. A missing `config.json` means password mode, so existing setups are unchanged. The vault document also records `lockMode`; documents written before device mode simply lack the field and are read as password vaults.
+
+Switching from a password vault to device mode requires one successful unlock (the panel asks for the master password) and then re-encrypts the vault with the device key. Switching back asks for a new master password, re-encrypts, and deletes the device key. Every re-encryption writes a `vault.json.bak` of the previous file and is all-or-nothing: if writing `config.json` fails, the vault file is restored byte for byte and the old password keeps working.
+
+> **Security note:** device mode protects against accidental leaks (logs, backups, copying the folder to another machine). It does **not** protect against someone who can use your Windows account — they can decrypt the vault too. The panel says this before every switch.
+
 ## Agent tools
 
 | Tool | Returns | Notes |
@@ -92,7 +107,10 @@ The command references `$EXAMPLE_API_KEY`; the actual value never appears in the
 Default directory: `~/.dsh/secret-vault/`
 
 - `vault.json` — the encrypted vault
+- `vault.json.bak` — the previous vault file from the last lock-mode switch
 - `vault-audit.jsonl` — append-only audit log
+- `config.json` — lock mode (`password` / `device`); absent means password mode
+- `device-key.bin` / `device-key.dpapi.bin` — device key material, only in device mode
 
 `vault.json` is versioned JSON:
 
@@ -165,7 +183,7 @@ npm test          # node --test: crypto, atomic writes, redaction, audit, frontm
 npm pack --dry-run
 ```
 
-The pure modules (`lib/crypto.js`, `lib/atomic.js`, `lib/redact.js`, `lib/frontmatter.js`, `lib/vault.js`, `lib/wire.js`) have no runtime dependencies outside Node built-ins. The panel and the Typert RPC layer are not exercised by the unit tests; they need a running DSH process to verify.
+The pure modules (`lib/crypto.js`, `lib/atomic.js`, `lib/redact.js`, `lib/frontmatter.js`, `lib/vault.js`, `lib/wire.js`, `lib/config.js`, `lib/device-key.js`, `lib/lock-mode.js`) have no runtime dependencies outside Node built-ins. The panel and the Typert RPC layer are not exercised by the unit tests; they need a running DSH process to verify.
 
 **Remote wire contract:** this package is plain JavaScript with no Typert compiler artifact, so the Gateway resolves these endpoints through its supported SRC fallback, which uses each method's **parameter name as the `args` wire field**. `lib/wire.js` records that mapping, `test/wire.test.mjs` checks the host method signatures and the panel's map against it, and the panel builds every call from that one map. Renaming a parameter in `lib/remote.mjs` without updating `lib/wire.js` breaks the panel with `args fields do not match the descriptor: unexpected …`.
 
