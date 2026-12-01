@@ -1,6 +1,6 @@
 {
   "name": "dsh-secret-vault",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Encrypted credential vault for DeepSeek Harness: AES-256-GCM at rest, metadata-only listing, and environment injection so commands can use a secret without printing it.",
   "type": "module",
   "main": "index.js",
