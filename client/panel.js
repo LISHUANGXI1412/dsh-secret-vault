@@ -19,6 +19,7 @@ window.__ModuleLoader__.load({
       loading: 'Loading…',
       lockedTitle: 'Unlock the vault',
       lockedHint: 'The master password derives the key in memory only. It is never written to disk and is cleared when you lock.',
+      lockedDeviceHint: 'Device key mode is on, so there is no master password to type. Restart DSH (it unlocks automatically at startup) or use "Switch back to password mode" above to recover.',
       masterPassword: 'Master password',
       unlock: 'Unlock',
       unlockBusy: 'Unlocking…',
@@ -75,13 +76,13 @@ window.__ModuleLoader__.load({
       modeDeviceHint: 'Unlocks automatically when DSH starts and never idle-locks, so agent tools work without a prompt. The device key stays on this machine.',
       modeRisk: 'Device mode only protects against accidental leaks (logs, backups, copying the folder elsewhere). It does NOT stop anyone who can use your Windows account — they can decrypt the vault too.',
       protectionDpapi: 'DPAPI · current Windows user',
-      protectionKeyfile: 'keyfile · 0600',
+      protectionKeyfile: 'keyfile · 0600 on POSIX / best-effort ACL on Windows',
       protectionUnknown: 'unknown',
       enableDevice: 'Enable device key mode (no password)',
       disableDevice: 'Switch back to password mode',
       modeUnlockFirst: 'Unlock the vault once with your master password to convert it. Credentials stay as they are; only the encryption key changes.',
       modeNewPasswordHint: 'Choose a new master password for password mode. The device key will be deleted.',
-      modeConfirmDevice: 'Enable device key mode? The vault will be re-encrypted with a key bound to this machine. Only do this on a computer you trust.',
+      modeConfirmDevice: 'Enable device key mode? The vault will be re-encrypted with a key bound to this machine. Device mode only protects against accidental leaks; it does NOT stop anyone who can use your Windows account — they can decrypt the vault too. Only do this on a computer you trust.',
       modeConfirmPassword: 'Switch back to password mode? The device key will be deleted and the vault re-encrypted under the new master password.',
       modeApply: 'Confirm',
       modeSwitchBusy: 'Applying…',
@@ -130,6 +131,7 @@ window.__ModuleLoader__.load({
       loading: '加载中…',
       lockedTitle: '解锁保险库',
       lockedHint: '主密码只在内存中派生密钥，不写入磁盘；锁定后会清零。',
+      lockedDeviceHint: '设备密钥模式已开启，没有可输入的主密码。重启 DSH（启动时会自动解锁），或用上方“改回密码模式”恢复。',
       masterPassword: '主密码',
       unlock: '解锁',
       unlockBusy: '解锁中…',
@@ -186,13 +188,13 @@ window.__ModuleLoader__.load({
       modeDeviceHint: 'DSH 启动即自动解锁，且不会空闲锁定，Agent 工具无需提示就能使用。设备密钥只保存在这台机器上。',
       modeRisk: '设备模式只防误泄露（日志、备份、把目录发给别人）。它防不住能用你 Windows 账号的人——对方同样能解密这个库。',
       protectionDpapi: 'DPAPI · 当前 Windows 用户',
-      protectionKeyfile: 'keyfile · 0600',
+      protectionKeyfile: 'keyfile · POSIX 0600 / Windows ACL 尽力而为',
       protectionUnknown: '未知',
       enableDevice: '启用设备密钥模式（无需密码）',
       disableDevice: '改回密码模式',
       modeUnlockFirst: '先用主密码解锁一次即可转换。凭据内容不变，只是换加密密钥。',
       modeNewPasswordHint: '为密码模式设置新的主密码。设备密钥会被删除。',
-      modeConfirmDevice: '启用设备密钥模式？库会用与这台机器绑定的密钥重新加密。只在这台你信任的电脑上这样做。',
+      modeConfirmDevice: '启用设备密钥模式？库会用与这台机器绑定的密钥重新加密。设备模式只防误泄露，防不住能用你 Windows 账号的人——对方同样能解密这个库。只在这台你信任的电脑上这样做。',
       modeConfirmPassword: '改回密码模式？设备密钥会被删除，库会用新的主密码重新加密。',
       modeApply: '确认',
       modeSwitchBusy: '切换中…',
@@ -491,6 +493,9 @@ window.__ModuleLoader__.load({
       const [modeForm, setModeForm] = React.useState(null)
 
       const unlocked = Boolean(status && status.unlocked)
+      const deviceMode = Boolean(
+        (config && config.lockMode === 'device') || (status && status.lockMode === 'device'),
+      )
 
       const attempt = React.useCallback(
         function (label, operation) {
@@ -658,6 +663,7 @@ window.__ModuleLoader__.load({
 
       const lock = function () {
         if (busy) return
+        if (deviceMode) return
         attempt('lock', function () {
           return api.lock()
         }).then(function (value) {
@@ -791,7 +797,7 @@ window.__ModuleLoader__.load({
           if (!value) return
           setModeForm(null)
           setConfig(value)
-          setNotice(t('modeApplied'))
+          setNotice(value.deviceKeyRemoveError || value.backupRemoveError || t('modeApplied'))
           refreshStatus()
           loadEntries()
         })
@@ -936,30 +942,32 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'sv_card' },
             h('h3', null, t('lockedTitle')),
-            h('p', null, t('lockedHint')),
-            h(
-              'div',
-              { className: 'sv_bar' },
-              h('input', {
-                className: 'sv_input',
-                style: { maxWidth: '320px' },
-                type: 'password',
-                value: master,
-                placeholder: t('masterPassword'),
-                autoComplete: 'off',
-                onChange: function (event) {
-                  setMaster(event.target.value)
-                },
-                onKeyDown: function (event) {
-                  if (event.key === 'Enter') unlock()
-                },
-              }),
-              h(
-                'button',
-                { className: 'sv_btn primary', type: 'button', disabled: busy !== null || master.length === 0, onClick: unlock },
-                busy === 'unlock' ? t('unlockBusy') : t('unlock'),
-              ),
-            ),
+            h('p', null, deviceMode ? t('lockedDeviceHint') : t('lockedHint')),
+            deviceMode
+              ? null
+              : h(
+                  'div',
+                  { className: 'sv_bar' },
+                  h('input', {
+                    className: 'sv_input',
+                    style: { maxWidth: '320px' },
+                    type: 'password',
+                    value: master,
+                    placeholder: t('masterPassword'),
+                    autoComplete: 'off',
+                    onChange: function (event) {
+                      setMaster(event.target.value)
+                    },
+                    onKeyDown: function (event) {
+                      if (event.key === 'Enter') unlock()
+                    },
+                  }),
+                  h(
+                    'button',
+                    { className: 'sv_btn primary', type: 'button', disabled: busy !== null || master.length === 0, onClick: unlock },
+                    busy === 'unlock' ? t('unlockBusy') : t('unlock'),
+                  ),
+                ),
             h('span', { className: 'sv_meta' }, t('storePath') + ': ' + (status.vaultPath || '—')),
           ),
         )
@@ -1216,11 +1224,13 @@ window.__ModuleLoader__.load({
               { className: 'sv_btn', type: 'button', disabled: busy !== null, onClick: function () { loadEntries() } },
               t('refresh'),
             ),
-            h(
-              'button',
-              { className: 'sv_btn', type: 'button', disabled: busy !== null, onClick: lock },
-              busy === 'lock' ? t('lock') + '…' : t('lock'),
-            ),
+            deviceMode
+              ? null
+              : h(
+                  'button',
+                  { className: 'sv_btn', type: 'button', disabled: busy !== null, onClick: lock },
+                  busy === 'lock' ? t('lock') + '…' : t('lock'),
+                ),
           ),
           renderModePanel(),
           h(

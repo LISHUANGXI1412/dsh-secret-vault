@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { SecretVault } from '../lib/vault.js'
@@ -96,7 +96,7 @@ test('device mode creates an empty vault that auto-unlocks on startup', (t) => {
   assert.deepEqual(vault.list(), [])
 })
 
-test('migrating a password vault to device mode keeps every entry and leaves a .bak', (t) => {
+test('migrating a password vault to device mode keeps every entry and removes the temporary .bak', (t) => {
   const h = harness(t)
   const before = seedPasswordVault(h)
   h.vault.lock()
@@ -115,7 +115,7 @@ test('migrating a password vault to device mode keeps every entry and leaves a .
   const document = JSON.parse(h.rawVault())
   assert.equal(document.lockMode, 'device')
   assert.notEqual(h.rawVault(), oldRaw)
-  assert.equal(existsSync(`${h.vaultPath}.bak`), true)
+  assert.equal(existsSync(`${h.vaultPath}.bak`), false)
   const reopened = freshVault(h.dir)
   assert.throws(() => reopened.unlock(MASTER), (error) => error.code === 'WRONG_PASSWORD')
 
@@ -172,6 +172,109 @@ test('a config write failure rolls the re-encryption back (all-or-nothing)', (t)
   assert.deepEqual(reopened.list(), before)
 })
 
+test('a failed device init leaves no unlocked session and no orphan vault', (t) => {
+  let writes = 0
+  const h = harness(t, {
+    controller: {
+      writeConfig(dir, config) {
+        writes += 1
+        // Let the pending marker land, then fail the final write after init.
+        if (writes >= 2) throw new Error('disk full while writing config.json')
+        return writeLockConfig(dir, config)
+      },
+    },
+  })
+
+  assert.throws(() => h.controller.setMode({ mode: 'device' }), /disk full/)
+  assert.ok(writes >= 2, 'the final config write (after init) failed')
+  assert.equal(h.vault.status().exists, false)
+  assert.equal(h.vault.status().unlocked, false)
+  assert.equal(existsSync(h.vaultPath), false)
+  assert.equal(existsSync(path.join(h.dir, DEVICE_KEY_FILE)), false)
+  // The old bug let this save re-create a device-encrypted vault whose key was
+  // already deleted. It must fail while locked instead.
+  assert.throws(() => h.vault.save({ site: 'https://later.example', username: 'u', password: 'later-secret' }), (error) => error.code === 'VAULT_LOCKED')
+  assert.equal(existsSync(h.vaultPath), false)
+})
+
+test('startup heals a pending device switch from the vault document', (t) => {
+  const h = harness(t)
+  const before = seedPasswordVault(h)
+  h.vault.lock()
+  const key = h.deviceKeyStore.create().key
+  const protection = h.deviceKeyStore.protection()
+  // Simulate the crash after `switchMasterKey` but before the final config
+  // write: config still says pending, the vault document already says device.
+  writeLockConfig(h.dir, { lockMode: 'device', protection, pending: true })
+  h.vault.unlock(MASTER)
+  const switched = h.vault.switchMasterKey(key.toString('hex'), 'device')
+  switched.finalize()
+
+  const vault = freshVault(h.dir)
+  const controller = new LockModeController({
+    vault,
+    deviceKeyStore: new DeviceKeyStore({ dir: h.dir, platform: 'linux', acl: () => {} }),
+  })
+  const auto = controller.autoUnlock()
+  assert.equal(auto.unlocked, true)
+  assert.equal(auto.recovered, true)
+  assert.deepEqual(vault.list(), before)
+  assert.deepEqual(readLockConfig(h.dir), { lockMode: 'device', protection })
+})
+
+test('startup heals a corrupt config from the vault document', (t) => {
+  const h = harness(t)
+  const before = seedPasswordVault(h)
+  h.controller.setMode({ mode: 'device', password: MASTER })
+  writeFileSync(h.configPath, '{not json')
+
+  const vault = freshVault(h.dir)
+  const controller = new LockModeController({
+    vault,
+    deviceKeyStore: new DeviceKeyStore({ dir: h.dir, platform: 'linux', acl: () => {} }),
+  })
+  const auto = controller.autoUnlock()
+  assert.equal(auto.unlocked, true)
+  assert.equal(auto.recovered, true)
+  assert.deepEqual(vault.list(), before)
+  assert.deepEqual(readLockConfig(h.dir), { lockMode: 'device', protection: 'keyfile' })
+})
+
+test('startup repairs a pending switch that never reached the vault', (t) => {
+  const h = harness(t)
+  h.vault.init(MASTER)
+  writeLockConfig(h.dir, { lockMode: 'device', protection: 'keyfile', pending: true })
+
+  const vault = freshVault(h.dir)
+  const controller = new LockModeController({
+    vault,
+    deviceKeyStore: new DeviceKeyStore({ dir: h.dir, platform: 'linux', acl: () => {} }),
+  })
+  const auto = controller.autoUnlock()
+  assert.equal(auto.attempted, false)
+  assert.equal(auto.unlocked, false)
+  assert.equal(auto.lockMode, 'password')
+  assert.deepEqual(readLockConfig(h.dir), { lockMode: 'password' })
+})
+
+test('startup heals a device vault whose config is missing', (t) => {
+  const h = harness(t)
+  const before = seedPasswordVault(h)
+  h.controller.setMode({ mode: 'device', password: MASTER })
+  rmSync(h.configPath)
+
+  const vault = freshVault(h.dir)
+  const controller = new LockModeController({
+    vault,
+    deviceKeyStore: new DeviceKeyStore({ dir: h.dir, platform: 'linux', acl: () => {} }),
+  })
+  const auto = controller.autoUnlock()
+  assert.equal(auto.unlocked, true)
+  assert.equal(auto.recovered, true)
+  assert.deepEqual(vault.list(), before)
+  assert.deepEqual(readLockConfig(h.dir), { lockMode: 'device', protection: 'keyfile' })
+})
+
 test('switching back to password mode re-encrypts and deletes the device key', (t) => {
   const h = harness(t)
   const before = seedPasswordVault(h)
@@ -185,6 +288,7 @@ test('switching back to password mode re-encrypts and deletes the device key', (
   assert.equal(readLockConfig(h.dir).lockMode, 'password')
   assert.equal(h.deviceKeyStore.protection(), null)
   assert.equal(existsSync(path.join(h.dir, DEVICE_KEY_FILE)), false)
+  assert.equal(existsSync(`${h.vaultPath}.bak`), false)
   assert.deepEqual(h.vault.list(), before)
 
   const reopened = freshVault(h.dir)
@@ -233,9 +337,8 @@ test('a pre-device-mode vault file (no lockMode field) still opens as password m
 
 test('auto-unlock reports a diagnosis instead of throwing when the key is missing', (t) => {
   const h = harness(t)
-  h.vault.init(MASTER)
-  h.vault.lock()
-  writeLockConfig(h.dir, { lockMode: 'device', protection: 'keyfile' })
+  h.controller.setMode({ mode: 'device' })
+  h.deviceKeyStore.remove()
 
   const vault = freshVault(h.dir)
   const store = new DeviceKeyStore({ dir: h.dir, platform: 'linux', acl: () => {} })
@@ -245,6 +348,20 @@ test('auto-unlock reports a diagnosis instead of throwing when the key is missin
   assert.equal(auto.unlocked, false)
   assert.match(auto.error, /device key/i)
   assert.equal(vault.status().unlocked, false)
+  assert.equal(controller.getConfig().protection, null)
+  assert.equal(controller.getConfig().deviceKeyMissing, true)
+})
+
+test('leaving device mode reports a device key that could not be deleted', (t) => {
+  const h = harness(t)
+  h.controller.setMode({ mode: 'device' })
+  const keyPath = path.join(h.dir, DEVICE_KEY_FILE)
+  rmSync(keyPath, { force: true })
+  mkdirSync(keyPath)
+  const config = h.controller.setMode({ mode: 'password', password: NEW_PASSWORD })
+  assert.equal(config.lockMode, 'password')
+  assert.match(config.deviceKeyRemoveError, /device key/i)
+  assert.equal(config.deviceKeyMissing, false)
 })
 
 test('setMode rejects unknown modes without touching the config', (t) => {

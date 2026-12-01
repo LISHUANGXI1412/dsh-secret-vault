@@ -238,6 +238,26 @@ test('frontmatter import validates before writing and imports when valid', (t) =
   assert.ok(h.auditLines().some((line) => line.action === 'import'))
 })
 
+test('usage notes may not carry the credential password', (t) => {
+  const h = seed(t)
+  assert.throws(
+    () => h.vault.save({ site: 'https://leak.example', username: 'u', password: 'usage-leak-password', usage: { what: 'usage-leak-password' } }),
+    (error) => error.code === 'USAGE_CONTAINS_PASSWORD',
+  )
+  assert.equal(h.vault.list().length, 1, 'a rejected save changes nothing')
+  assert.throws(
+    () => h.vault.save({ id: h.id, usage: { how: SECRET } }),
+    (error) => error.code === 'USAGE_CONTAINS_PASSWORD',
+  )
+  assert.throws(
+    () => h.vault.importText(
+      ['---', 'site: https://import-leak.example', 'username: carol', 'password: import-leak-123', 'usage:', '  what: import-leak-123', '---'].join('\n'),
+    ),
+    (error) => error.code === 'USAGE_CONTAINS_PASSWORD',
+  )
+  assert.equal(h.vault.list().length, 1, 'a rejected import changes nothing')
+})
+
 test('env var helpers derive safe names', (t) => {
   assert.equal(defaultEnvVar({ site: 'https://api.example.com', id: 'cred_1' }), 'VAULT_API_EXAMPLE_COM')
   assert.equal(normalizeEnvVar('EXAMPLE_TOKEN'), 'EXAMPLE_TOKEN')

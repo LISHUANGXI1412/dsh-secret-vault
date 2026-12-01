@@ -60,7 +60,7 @@ npm install --no-save
 | `how` | 怎么用？一条命令、一次 `vault_exec` 调用、或 curl 示例。 |
 | `rotate` | 什么时候该轮换 / 何时到期？ |
 
-使用说明是**非机密元数据**：明文存放在加密载荷里，并会由 `vault_list` 返回——正因为如此，Agent 才能挑对凭据。任何字段都不要写密码；插件本身也不会把密码复制进 usage。
+使用说明是**非机密元数据**：明文存放在加密载荷里，并会由 `vault_list` 返回——正因为如此，Agent 才能挑对凭据。任何字段都不要写密码；插件本身也不会把密码复制进 usage。`vault_save` / `vault_import` 如果发现某段文本包含该条目的密码，会以 `USAGE_CONTAINS_PASSWORD` 拒绝。
 
 四段全部可选，任意一段填了就算「有使用说明」。旧版本写下的条目没有 `usage` 字段，读出来就是四个空字符串——不需要迁移，也不会报错。`vault_status` 会报告 `usageCount` 和 `missingUsageCount`（缺说明的条目数），面板顶部也会显示还有多少条缺说明。
 
@@ -72,12 +72,12 @@ npm install --no-save
 
 - 首次启用时在库目录生成 32 字节随机设备密钥。
 - Windows 上用 **DPAPI** 保护（`powershell.exe` + `System.Security`，只由当前 Windows 用户可解），`status`/`getConfig` 如实返回 `protection: "dpapi"`。
-- 非 Windows，或 DPAPI 失败时降级为明文 `device-key.bin` + 权限 0600（Windows 上尽力设置 ACL），如实返回 `protection: "keyfile"`。
-- 模式记录在 `vault.json` 旁边的 `config.json`：`{"lockMode":"device","protection":"dpapi"}`。没有这个文件就是密码模式，老用户行为完全不变。`vault.json` 里也会记录 `lockMode`；更早写下的文件没有该字段，按密码库读取。
+- 非 Windows，或 DPAPI 失败时降级为明文 `device-key.bin` + POSIX 权限 0600（Windows 上尽力设置 ACL，Windows 权限位本身不是 0600），如实返回 `protection: "keyfile"`。
+- 模式记录在 `vault.json` 旁边的 `config.json`：`{"lockMode":"device","protection":"dpapi"}`。对老用户或密码库，没有这个文件就是密码模式，行为完全不变；对设备模式库，它会被当作崩溃残留，启动时按 `vault.json` 修复。`vault.json` 里也会记录 `lockMode`；更早写下的文件没有该字段，按密码库读取。切换过程中 `config.json` 可能带 `"pending":true`，启动时会拿它和 `vault.json` 对账。
 
-从密码库切到设备模式需要先成功解锁一次（面板会让你输入主密码），然后用设备密钥重新加密。切回密码模式需要设置新的主密码，同样重新加密并删除设备密钥。每次重新加密都会留下上一版的 `vault.json.bak`，并且是「全有或全无」：如果写 `config.json` 失败，`vault.json` 会按字节还原，旧密码照常可用。
+从密码库切到设备模式需要先成功解锁一次（面板会让你输入主密码），然后用设备密钥重新加密。切回密码模式需要设置新的主密码，同样重新加密并删除设备密钥。每次重新加密都会写一个临时 `vault.json.bak`；新库校验可读且 `config.json` 写好后删除 `.bak`。检测到的 `config.json` 写入失败会按字节回滚，旧密码照常可用。两个文件之间进程崩溃由下次启动自愈：缺失、损坏或 `pending` 的 config 以 `vault.json` 的 `lockMode` 为准。掉电持久性仍取决于文件系统（原子写助手没有 fsync 父目录）。
 
-> **安全提示**：设备模式只防误泄露（日志、备份、把目录拷到别的机器）。它**防不住**能用你 Windows 账号的人——对方同样能解密这个库。面板在每次切换前都会明确提示。
+> **安全提示**：设备模式只防误泄露（日志、备份、把目录拷到别的机器）。它**防不住**能用你 Windows 账号的人——对方同样能解密这个库。面板在每次切换到设备模式前的确认框都会明确提示。
 
 ## Agent 工具
 
@@ -107,9 +107,9 @@ npm install --no-save
 默认目录：`~/.dsh/secret-vault/`
 
 - `vault.json` —— 加密后的库文件
-- `vault.json.bak` —— 上一次切换锁定模式前的库文件
+- `vault.json.bak` —— 切换锁定模式时的临时上一版库文件；校验通过后删除
 - `vault-audit.jsonl` —— 只追加的审计日志
-- `config.json` —— 锁定模式（`password` / `device`）；缺失即密码模式
+- `config.json` —— 锁定模式（`password` / `device`）；通常缺失即密码模式，但设备模式库启动时会按 `vault.json` 对账修复
 - `device-key.bin` / `device-key.dpapi.bin` —— 设备密钥材料，仅设备模式存在
 
 `vault.json` 是带版本号的 JSON：
@@ -119,13 +119,13 @@ npm install --no-save
   "version": 1,
   "kdf":    { "algo": "scrypt", "N": 16384, "r": 8, "p": 1, "keyLength": 32, "salt": "…" },
   "cipher": { "algo": "aes-256-gcm", "iv": "…", "tag": "…", "ciphertext": "…" },
-  "createdAt": "…", "updatedAt": "…"
+  "createdAt": "…", "updatedAt": "…", "lockMode": "password"
 }
 ```
 
 - **密钥派生**：scrypt，每个库独立的 16 字节随机 salt。`N`、`r`、`p` 记录在文件里并在加载时校验；`N` 小于 16384 会被拒绝，而不是被信任。
 - **加密**：AES-256-GCM；每次保存都换新的 12 字节 IV，16 字节认证标签。文件头版本被作为 AAD 绑定，改头重放无法通过认证。
-- **原子写入**：先写同目录临时文件、fsync，再 rename 覆盖 `vault.json`。崩溃只会留下「完整的旧文件」或「完整的新文件」。
+- **原子写入**：先写同目录临时文件、fsync，再 rename 覆盖 `vault.json`。进程崩溃只会留下「完整的旧文件」或「完整的新文件」；掉电持久性还需要 fsync 父目录，本助手没有做。
 - **密钥不落盘**：派生密钥只存在于宿主进程内存，锁定时用 0 覆盖。主密码从不写入磁盘。
 - **锁定即拒绝**：所有读写先检查会话状态。默认空闲 15 分钟自动锁定。
 

@@ -60,7 +60,7 @@ A credential is only useful if you still remember what it is for. Every entry th
 | `how` | How do I use it? A command, a `vault_exec` call, a curl example. |
 | `rotate` | When should it be rotated or does it expire? |
 
-Usage notes are **non-secret metadata**: they are stored inside the encrypted payload but are returned by `vault_list`, because that is what lets an agent pick the right credential. Never put the password in a usage field; nothing in the plugin copies a secret into them.
+Usage notes are **non-secret metadata**: they are stored inside the encrypted payload but are returned by `vault_list`, because that is what lets an agent pick the right credential. Never put the password in a usage field; nothing in the plugin copies a secret into them. `vault_save` and `vault_import` reject a field that contains the same entry's password with `USAGE_CONTAINS_PASSWORD`.
 
 All four fields are optional and any single filled field counts as "has usage notes". Entries written by older versions simply have no `usage` field and read back as four empty strings — no migration is needed. `vault_status` reports `usageCount` and `missingUsageCount`, and the panel shows how many entries still need notes.
 
@@ -72,12 +72,12 @@ By default the vault uses **password mode**: it locks on restart and after 15 id
 
 - On first enable a random 32-byte device key is created in the vault directory.
 - Windows: the key is protected with **DPAPI** under the current Windows user (`powershell.exe` + `System.Security`). `status`/`getConfig` report `protection: "dpapi"`.
-- Non-Windows, or if DPAPI fails: a plaintext `device-key.bin` with mode `0600` (best-effort ACL on Windows). Reported honestly as `protection: "keyfile"`.
-- The mode is stored in `config.json` next to `vault.json` as `{"lockMode":"device","protection":"dpapi"}`. A missing `config.json` means password mode, so existing setups are unchanged. The vault document also records `lockMode`; documents written before device mode simply lack the field and are read as password vaults.
+- Non-Windows, or if DPAPI fails: a plaintext `device-key.bin` with mode `0600` on POSIX and a best-effort restrictive ACL on Windows (Windows mode bits are not `0600`). Reported honestly as `protection: "keyfile"`.
+- The mode is stored in `config.json` next to `vault.json` as `{"lockMode":"device","protection":"dpapi"}`. For a legacy or password vault, a missing `config.json` means password mode, so existing setups are unchanged. For a device-mode vault it is treated as a crash artifact and repaired from the vault document at startup. The vault document also records `lockMode`; documents written before device mode simply lack the field and are read as password vaults. During a switch `config.json` may carry `"pending":true`; startup reconciles it against the vault document.
 
-Switching from a password vault to device mode requires one successful unlock (the panel asks for the master password) and then re-encrypts the vault with the device key. Switching back asks for a new master password, re-encrypts, and deletes the device key. Every re-encryption writes a `vault.json.bak` of the previous file and is all-or-nothing: if writing `config.json` fails, the vault file is restored byte for byte and the old password keeps working.
+Switching from a password vault to device mode requires one successful unlock (the panel asks for the master password) and then re-encrypts the vault with the device key. Switching back asks for a new master password, re-encrypts, and deletes the device key. Every re-encryption writes a temporary `vault.json.bak` of the previous file; after the new vault is verified readable and `config.json` is written, the `.bak` is deleted. Detected `config.json` write failures roll the vault back byte for byte and keep the old password working. A process crash between the two files is healed on the next start: the vault document wins over a missing, corrupt, or `pending` config. Power-loss durability still depends on the filesystem (the atomic helper does not fsync the parent directory).
 
-> **Security note:** device mode protects against accidental leaks (logs, backups, copying the folder to another machine). It does **not** protect against someone who can use your Windows account — they can decrypt the vault too. The panel says this before every switch.
+> **Security note:** device mode protects against accidental leaks (logs, backups, copying the folder to another machine). It does **not** protect against someone who can use your Windows account — they can decrypt the vault too. The panel's device-mode confirmation says this before every switch to device mode.
 
 ## Agent tools
 
@@ -107,9 +107,9 @@ The command references `$EXAMPLE_API_KEY`; the actual value never appears in the
 Default directory: `~/.dsh/secret-vault/`
 
 - `vault.json` — the encrypted vault
-- `vault.json.bak` — the previous vault file from the last lock-mode switch
+- `vault.json.bak` — temporary previous vault file during a lock-mode switch; deleted after a verified switch
 - `vault-audit.jsonl` — append-only audit log
-- `config.json` — lock mode (`password` / `device`); absent means password mode
+- `config.json` — lock mode (`password` / `device`); normally absent means password mode, but startup reconciles a missing file against a device-mode vault
 - `device-key.bin` / `device-key.dpapi.bin` — device key material, only in device mode
 
 `vault.json` is versioned JSON:
@@ -119,13 +119,13 @@ Default directory: `~/.dsh/secret-vault/`
   "version": 1,
   "kdf":    { "algo": "scrypt", "N": 16384, "r": 8, "p": 1, "keyLength": 32, "salt": "…" },
   "cipher": { "algo": "aes-256-gcm", "iv": "…", "tag": "…", "ciphertext": "…" },
-  "createdAt": "…", "updatedAt": "…"
+  "createdAt": "…", "updatedAt": "…", "lockMode": "password"
 }
 ```
 
 - **Key derivation**: scrypt with a per-vault random 16-byte salt. `N`, `r`, `p` are stored in the file and validated on load; `N` below 16384 is rejected rather than trusted.
 - **Encryption**: AES-256-GCM with a fresh 12-byte IV on every save and a 16-byte authentication tag. The header version is bound as AAD, so a payload cannot be replayed under a rewritten header.
-- **Atomic writes**: a sibling temp file is written, fsynced, then renamed over `vault.json`. A crash leaves either the old complete file or the new complete file.
+- **Atomic writes**: a sibling temp file is written, fsynced, then renamed over `vault.json`. A process crash leaves either the old complete file or the new complete file; power-loss durability also requires the parent directory to be fsynced, which this helper does not do.
 - **No key persistence**: the derived key lives in the Host process memory and is overwritten with zeroes on lock. The master password is never written to disk.
 - **Locked means locked**: every read and write checks the session first. An idle vault auto-locks after 15 minutes by default.
 
