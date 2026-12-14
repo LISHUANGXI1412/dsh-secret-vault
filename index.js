@@ -74,8 +74,10 @@ export function apply(ctx, config = {}) {
   }
 
   import('./lib/remote.mjs')
-    .then((module) => {
-      ctx.plugin(module.SecretVaultRemoteService, { vault, lockMode })
+    .then(async (module) => {
+      // Await the fiber so a construction/init failure is reported here instead
+      // of becoming an unobserved failed child plugin.
+      await ctx.plugin(module.SecretVaultRemoteService, { vault, lockMode })
     })
     .catch((error) => {
       console.error('[dsh-secret-vault] remote service failed to register:', error)
